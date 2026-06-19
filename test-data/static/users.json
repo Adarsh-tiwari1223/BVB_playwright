@@ -1,0 +1,31 @@
+{
+  "validAdmin": {
+    "email": "ad@min.com"
+  },
+  "invalidEmails": [
+    "nonexistent_user@bivocalbirds.com",
+    "wrong_user@test.org"
+  ],
+  "roles": [
+    "Admin",
+    "Telecaller",
+    "Sales Head",
+    "Read-Only",
+    "Sales Admin",
+    "Sales Executive",
+    "Blog Admin",
+    "Sales Representative",
+    "Billing",
+    "Billing-Invoice",
+    "Add Locality",
+    "Property Management",
+    "Live User",
+    "BDM",
+    "Display In Timeline",
+    "Channel Partner Relationship Manager",
+    "Blogger",
+    "Piyush Admin",
+    "Department",
+    "scrum master"
+  ]
+}
