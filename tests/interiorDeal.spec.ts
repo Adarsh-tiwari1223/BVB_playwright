@@ -4,6 +4,7 @@ import { InteriorDealPage } from '../pages/InteriorDealPage';
 import { EnvConfig } from '../utils/EnvConfig';
 import { ReportHelper } from '../utils/ReportHelper';
 import * as path from 'path';
+import * as fs from 'fs';
 
 /**
  * E2E test suite for the BVB Admin "Interior Deal" workflow.
@@ -16,14 +17,7 @@ test.describe('BVB Admin Interior Deal E2E Tests', () => {
     // Mark test as slow, which triples the default configuration timeout
     test.slow();
 
-    // Register console and network listeners for debugging
-    page.on('console', msg => {
-      if (msg.type() === 'error' || msg.type() === 'warning') {
-        console.log(`[Browser Console] ${msg.type().toUpperCase()}: ${msg.text()}`);
-      }
-    });
-    page.on('pageerror', err => console.log(`[Browser Page Error]: ${err.message}`));
-    page.on('requestfailed', req => console.log(`[Network Request Failed] ${req.method()} ${req.url()} - ${req.failure()?.errorText}`));
+
 
     loginPage = new LoginPage(page);
     interiorDealPage = new InteriorDealPage(page);
@@ -102,4 +96,128 @@ test.describe('BVB Admin Interior Deal E2E Tests', () => {
     await expect(messageBubbleAfterRefresh).toHaveCount(0, { timeout: 10000 });
     console.log('Verified message deleted successfully.');
   });
+
+  // Parameterized BVA tests for Documents/Images (3MB Limit) and Videos (10MB Limit)
+  const bvaCases = [
+    { tc: 'BVA-001', sizeMb: 2.99, sizeBytes: Math.round(2.99 * 1024 * 1024), ext: '.pdf', expected: 'Upload Success' },
+    { tc: 'BVA-002', sizeMb: 3.00, sizeBytes: 3 * 1024 * 1024, ext: '.pdf', expected: 'Upload Success' },
+    { tc: 'BVA-003', sizeMb: 3.01, sizeBytes: Math.round(3.01 * 1024 * 1024), ext: '.pdf', expected: 'Validation Error' },
+    { tc: 'BVA-004', sizeMb: 0, sizeBytes: 0, ext: '.pdf', expected: 'Validation Error' },
+    { tc: 'BVA-005', sizeMb: 0.001, sizeBytes: 1024, ext: '.pdf', expected: 'Upload Success' },
+    { tc: 'BVA-006', sizeMb: 9.99, sizeBytes: Math.round(9.99 * 1024 * 1024), ext: '.mp4', expected: 'Upload Success' },
+    { tc: 'BVA-007', sizeMb: 10.00, sizeBytes: 10 * 1024 * 1024, ext: '.mp4', expected: 'Upload Success' },
+    { tc: 'BVA-008', sizeMb: 10.01, sizeBytes: Math.round(10.01 * 1024 * 1024), ext: '.mp4', expected: 'Validation Error' },
+    { tc: 'BVA-009', sizeMb: 0, sizeBytes: 0, ext: '.mp4', expected: 'Validation Error' }
+  ];
+
+  for (const { tc, sizeMb, sizeBytes, ext, expected } of bvaCases) {
+    test(`BVA file upload test - ${tc}: ${sizeMb} MB/KB ${ext} - should result in ${expected}`, async ({ page }) => {
+      // 1. Generate the dummy file dynamically
+      const tempDir = path.resolve(__dirname, '../test-data/dynamic/temp');
+      if (!fs.existsSync(tempDir)) {
+        fs.mkdirSync(tempDir, { recursive: true });
+      }
+      const fileLabel = sizeMb >= 1 ? `${sizeMb}mb` : (sizeMb === 0 ? '0kb' : '1kb');
+      const filePath = path.join(tempDir, `${fileLabel}-file${ext}`);
+      fs.writeFileSync(filePath, Buffer.alloc(sizeBytes));
+
+      try {
+        // 2. Navigate to Interior Deal page
+        console.log(`[${tc}] Navigating to Interior Deal...`);
+        await interiorDealPage.navigateToInteriorDeals();
+
+        // 3. Select employee Adarsh
+        console.log(`[${tc}] Selecting employee Adarsh...`);
+        await interiorDealPage.selectEmployeeByName('Adarsh');
+
+        // 4. Verify Update Interior Deal modal is open
+        const isModalOpen = await interiorDealPage.isUpdateModalVisible();
+        expect(isModalOpen).toBe(true);
+
+        let validationErrorOccurred = false;
+        let alertMessage = '';
+
+        // Register dialog listener in case of browser native alert
+        page.on('dialog', async dialog => {
+          validationErrorOccurred = true;
+          alertMessage = dialog.message();
+          console.log(`[${tc}] [Dialog Alert]: ${alertMessage}`);
+          await dialog.dismiss();
+        });
+
+        // 5. Upload the file
+        console.log(`[${tc}] Uploading file: ${filePath} (${sizeBytes} bytes)`);
+        await interiorDealPage.uploadFile(filePath);
+
+        // 6. Write message
+        const messageText = `testing file upload with ${fileLabel} ${ext.replace('.', '')} - ${Date.now()}`;
+        console.log(`[${tc}] Writing test message: "${messageText}"`);
+        await interiorDealPage.writeMessage(messageText);
+
+        // Wait for the Send button to be enabled (upload complete or ready)
+        console.log(`[${tc}] Waiting for Send button to be enabled...`);
+        await expect(interiorDealPage.sendButton).toBeEnabled({ timeout: 60000 }).catch(e => {
+          console.log(`[${tc}] Send button not enabled: ${e.message}`);
+        });
+
+        // 7. Click Send
+        console.log(`[${tc}] Clicking Send button...`);
+        await interiorDealPage.clickSend();
+
+        // Check if the validation error div becomes visible after clicking Send
+        const errorDiv = page.locator('div').filter({ hasText: /must be less than/i }).first();
+        const errorVisible = await errorDiv.isVisible({ timeout: 5000 }).catch(() => false);
+        if (errorVisible) {
+          validationErrorOccurred = true;
+          alertMessage = (await errorDiv.textContent()) || '';
+          console.log(`[${tc}] [Validation Error]: ${alertMessage}`);
+        } else {
+          // If no error is visible, verify the message was successfully posted
+          const latestBubble = page.locator('div.bubble').last();
+          let isPosted = false;
+          try {
+            await expect(latestBubble).toContainText(messageText, { timeout: 20000 });
+            isPosted = true;
+          } catch (e) {
+            console.log(`[${tc}] Message check failed: ${e}`);
+          }
+
+          if (!isPosted) {
+            validationErrorOccurred = true;
+            console.log(`[${tc}] Message was not posted to the chat.`);
+          } else {
+            console.log(`[${tc}] Message posted successfully. Cleaning up...`);
+            await interiorDealPage.deleteMessageByText(messageText).catch(() => {});
+          }
+        }
+
+        // 8. Assert expectations
+        if (expected === 'Validation Error') {
+          expect(validationErrorOccurred).toBe(true);
+          console.log(`[${tc}] Successfully verified that validation error occurred.`);
+        } else {
+          expect(validationErrorOccurred).toBe(false);
+          console.log(`[${tc}] Successfully verified upload success.`);
+        }
+
+      } finally {
+        // 9. Clean up local test file
+        if (fs.existsSync(filePath)) {
+          try {
+            fs.unlinkSync(filePath);
+          } catch (unlinkErr) {
+            console.log(`[${tc}] Non-fatal error deleting temp file: ${unlinkErr}`);
+          }
+        }
+        // Ensure modal is closed
+        const closeModalButton = page.getByRole('img', { name: 'Close' }).first();
+        if (await closeModalButton.isVisible().catch(() => false)) {
+          await closeModalButton.click();
+          await page.waitForTimeout(1000);
+        }
+      }
+    });
+  }
 });
+
+
