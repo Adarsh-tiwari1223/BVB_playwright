@@ -18,10 +18,10 @@ export default defineConfig({
     timeout: 5000,
   },
 
-  fullyParallel: true,
+  fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  workers: 1,
   
   reporter: [
     ['list'],
@@ -29,6 +29,9 @@ export default defineConfig({
   ],
 
   use: {
+    /* Run tests in headed mode by default */
+    headless: false,
+
     /* Base URL to use in actions like `await page.goto('/')`. */
     // If BASE_ADMIN_URL is https://adm.stg.bivocalbirds.com/login, origin will be https://adm.stg.bivocalbirds.com
     baseURL: process.env.BASE_ADMIN_URL 

@@ -16,8 +16,8 @@ export class SecurePage extends BasePage {
     this.profileMenu = this.page.locator('.profile-name, .profile-container').first();
     // Logout item inside the profile dropdown menu
     this.logoutButton = this.page.locator('text=Logout');
-    // Dashboard welcome greeting
-    this.dashboardHeader = this.page.locator('text=Good Morning');
+    // Dashboard welcome greeting (handles time-based greetings: Good Morning, Good Afternoon, Good Evening)
+    this.dashboardHeader = this.page.locator('text=/Good (Morning|Afternoon|Evening)/');
   }
 
   /**

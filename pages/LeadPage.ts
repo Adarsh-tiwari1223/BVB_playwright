@@ -74,18 +74,14 @@ export class LeadPage extends BasePage {
    * Action: Navigate to Lead listing page
    */
   async navigateToLeads() {
-    await this.leadsMenu.waitFor({ state: 'visible', timeout: 15000 });
-    await this.leadsMenu.click();
-
-    // Wait for the table headers or main table container to load
-    const leadNoHeader = this.page.getByText('Lead No', { exact: true });
-    try {
-      await leadNoHeader.waitFor({ state: 'visible', timeout: 15000 });
-    } catch (e) {
-      logger.warn(`Lead listing page table not loaded. Reloading...`);
-      await this.page.reload({ waitUntil: 'domcontentloaded' });
-      await leadNoHeader.waitFor({ state: 'visible', timeout: 30000 });
+    await this.leadsMenu.waitFor({ state: 'visible', timeout: 30000 });
+    if (!this.page.url().includes('/lead')) {
+      await this.leadsMenu.click();
     }
+
+    // Wait for the table headers to load
+    const leadNoHeader = this.page.getByText('Lead No', { exact: true });
+    await leadNoHeader.waitFor({ state: 'visible', timeout: 30000 });
   }
 
   /**
