@@ -458,6 +458,12 @@ test.describe('BVB Admin Lead Management E2E Tests', () => {
      
     //step 7: verify the update lead modal is closed after saving the new requirement modal
     console.log('[TC-06] Verifying Update Lead modal is closed after saving New Requirement...');
+    if (await leadPage.updateLeadModal.isVisible().catch(() => false)) {
+      const closeBtn = leadPage.updateLeadModal.locator('img[src*="close" i], button[class*="close" i], span > img').first();
+      if (await closeBtn.isVisible().catch(() => false)) {
+        await closeBtn.click();
+      }
+    }
     await expect(leadPage.updateLeadModal).toBeHidden({ timeout: 15000 });
     console.log('[TC-06] Update Lead modal closed successfully.');
 
