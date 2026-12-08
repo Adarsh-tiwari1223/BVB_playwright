@@ -36,9 +36,9 @@ test.describe('BVB Admin Login E2E Tests', () => {
     const isHeaderVisible = await securePage.isDashboardHeaderVisible();
     expect(isHeaderVisible).toBe(true);
 
-    // 4. Verify greeting text contains "Good Morning"
+    // 4. Verify greeting text contains time-of-day greeting (Good Morning / Afternoon / Evening)
     const greetingText = await securePage.getGreetingText();
-    expect(greetingText).toContain('Good Morning');
+    expect(greetingText).toMatch(/Good (Morning|Afternoon|Evening)/);
 
     // 5. Verify the profile container displays the correct role name "AD Min"
     await expect(securePage.profileMenu).toContainText('AD Min');

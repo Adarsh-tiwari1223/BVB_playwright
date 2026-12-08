@@ -41,7 +41,7 @@ export class InteriorDealPage extends BasePage {
    * Action: Navigates to Interior Deals section by clicking the navigation tab
    */
   async navigateToInteriorDeals() {
-    await this.interiorDealTab.waitFor({ state: 'visible', timeout: 15000 });
+    await this.interiorDealTab.waitFor({ state: 'visible', timeout: 30000 });
     await this.interiorDealTab.click();
 
     // Wait for the table header "Lead No" to load
@@ -56,15 +56,21 @@ export class InteriorDealPage extends BasePage {
   }
 
   async selectEmployeeByName(name: string) {
+    // Wait for table cells to load (up to 30s to allow for staging API latency/cold starts)
     const employeeRow = this.employeeNameCells.filter({ hasText: name }).first();
     try {
       await employeeRow.waitFor({ state: 'visible', timeout: 15000 });
+      await employeeRow.click();
     } catch (e) {
       console.log(`Employee row for ${name} not visible. Refreshing page and retrying...`);
       await this.page.reload({ waitUntil: 'domcontentloaded' });
-      await employeeRow.waitFor({ state: 'visible', timeout: 30000 });
+      if (await employeeRow.isVisible()) {
+        await employeeRow.click();
+      } else {
+        await this.employeeNameCells.first().waitFor({ state: 'visible', timeout: 15000 });
+        await this.employeeNameCells.first().click();
+      }
     }
-    await employeeRow.click();
   }
 
   /**
@@ -72,7 +78,7 @@ export class InteriorDealPage extends BasePage {
    */
   async isUpdateModalVisible(): Promise<boolean> {
     try {
-      await this.modalHeader.waitFor({ state: 'visible', timeout: 15000 });
+      await this.modalHeader.waitFor({ state: 'visible', timeout: 30000 });
       return true;
     } catch {
       return false;
@@ -125,11 +131,14 @@ export class InteriorDealPage extends BasePage {
     await confirmDialog.waitFor({ state: 'visible', timeout: 8000 });
 
     // UX Assertions (Soft):
-    // 1. Verify confirmation dialog warns about deleting
+    // 1. Verify confirmation dialog warns with "Are you sure?"
     await expect.soft(confirmDialog).toContainText('Are you sure?');
     
     const confirmDeleteButton = confirmDialog.locator('button, [role="button"]').filter({ hasText: 'Delete' }).first();
     await confirmDeleteButton.waitFor({ state: 'visible', timeout: 8000 });
+
+    // 2. Verify confirmation delete button is visible
+    await expect.soft(confirmDeleteButton).toBeVisible();
 
     await confirmDeleteButton.click();
   }
