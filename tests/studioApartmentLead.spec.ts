@@ -212,6 +212,7 @@ test.describe('Studio Apartment Client Page & Seller Leads All Scenarios', () =>
     await expect(row).toBeVisible({ timeout: 20000 });
     const rowText = ((await row.textContent()) || '').replace(/\s+/g, ' ').trim();
     console.log(`[SC-03] ✅ Modal lead in /sellerLead: ${rowText}`);
+    expect(rowText).toMatch(/Office Space/i);
   });
 
   test('SC-04: All Property Types & Budget options submit from inline form and appear on /sellerLead', async ({ page }) => {
