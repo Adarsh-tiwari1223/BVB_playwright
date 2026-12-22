@@ -448,22 +448,21 @@ test.describe('BVB Admin Lead Management E2E Tests', () => {
     await leadPage.fillReminderModal(`E2E TC-06 Reminder - Follow up with ${fullName}`);
 
 
-    // Step 6: Save the Update Lead form
+    // Step 6: Save the Update Lead form (or handle New Requirement first if it auto-opened after saving reminder)
     console.log('[TC-06] Saving Update Lead form...');
-    await leadPage.saveUpdateLead()
-    
-    // Step 6:a new modal open named as "New Requirement" modal, fill it and save it first
+    await leadPage.saveUpdateLead();
+
+    // Step 6a: Handle "New Requirement" modal if open, then submit Update Lead if still open
     console.log('[TC-06] Handling New Requirement modal (required for "Interested" status)...');
-    await leadPage.handleNewRequirementModal('Residential Apartment', '2 BHK'); 
-     
-    //step 7: verify the update lead modal is closed after saving the new requirement modal
-    console.log('[TC-06] Verifying Update Lead modal is closed after saving New Requirement...');
+    await leadPage.handleNewRequirementModal('Residential Apartment', '2 BHK');
+
     if (await leadPage.updateLeadModal.isVisible().catch(() => false)) {
-      const closeBtn = leadPage.updateLeadModal.locator('img[src*="close" i], button[class*="close" i], span > img').first();
-      if (await closeBtn.isVisible().catch(() => false)) {
-        await closeBtn.click();
-      }
+      console.log('[TC-06] Submitting Update Lead form after New Requirement modal...');
+      await leadPage.saveUpdateLead();
     }
+
+    // Step 7: Verify the Update Lead modal closes after saving
+    console.log('[TC-06] Verifying Update Lead modal is closed...');
     await expect(leadPage.updateLeadModal).toBeHidden({ timeout: 15000 });
     console.log('[TC-06] Update Lead modal closed successfully.');
 
@@ -474,21 +473,118 @@ test.describe('BVB Admin Lead Management E2E Tests', () => {
     expect(updateToast.toLowerCase()).toMatch(/(updated|success|saved)/);
     console.log('[TC-06] ✅ Lead updated successfully with Call Status "Interested".'); 
 
-    // Step 8: Reload and verify Call Status reflects "Interested" in the table row
-    console.log('[TC-06] Reloading table to verify updated Call Status...');
+    // Step 8: Navigate to Deals (/deal) and verify the Interested lead converted into a Deal
+    console.log('[TC-06] Navigating to /deal to verify Interested lead converted to Deal...');
+    await page.goto('/deal', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Deal No', { exact: true }).or(page.getByText('Lead No', { exact: true })).first()).toBeVisible({ timeout: 20000 });
+
+    // VP-06: Find the row by contact name in Deals table
+    console.log(`[TC-06] Verifying Deal row is visible for "${fullName}"...`);
+    const dealRow = page.locator('tr').filter({
+      has: page.locator(`td[data-title="Name"][title="${fullName}"]`)
+    });
+    await expect(dealRow.first()).toBeVisible({ timeout: 15000 });
+    console.log('[TC-06] ✅ Lead converted to Deal and verified in /deal table.');
+  });
+
+  // TC-07: Selecting Facebook.com as Source on Add and Update keeps lead in Leads module (/lead), not Seller Leads (/sellerLead)
+  test('TC-07: Selecting Facebook.com source on Add and Update stays in Leads module', async ({ page }) => {
+    const profile = DataGenerator.generateFakeUserProfile();
+    profile.firstName = profile.firstName.replace(/[^a-zA-Z]/g, '');
+    profile.lastName = profile.lastName.replace(/[^a-zA-Z]/g, '');
+    const fullName = `${profile.firstName} ${profile.lastName}`;
+    console.log(`[TC-07] Testing Facebook.com source for contact: ${fullName}, Mobile: ${profile.phone}`);
+
+    // Step 1: Navigate to Leads module (/lead)
+    await leadPage.navigateToLeads();
+    await expect(page).toHaveURL(/\/lead/, { timeout: 15000 });
+
+    // Step 2: Add Lead with Lead Type = Tenant and Source = Facebook.com
+    await leadPage.clickAddButton();
+    await expect(leadPage.leadModal).toBeVisible({ timeout: 10000 });
+    await leadPage.selectLeadType('Tenant');
+
+    await leadPage.clickManageButton();
+    await expect(leadPage.contactModal).toBeVisible({ timeout: 10000 });
+    await leadPage.fillContactDetails(profile.firstName, profile.lastName, profile.phone, profile.email);
+    await leadPage.saveContact();
+    await expect(leadPage.contactModal).toBeHidden({ timeout: 10000 });
+
+    await leadPage.sourceDropdown.click();
+    const sourceFilter = page.locator('#source-downshift-menu input[placeholder="Filter options"], input[placeholder="Filter options"]').first();
+    if (await sourceFilter.isVisible().catch(() => false)) {
+      await sourceFilter.fill('Facebook');
+      await page.waitForTimeout(500);
+    }
+    const filteredOptions = await page.locator('#source-downshift-menu [role="option"]').allTextContents();
+    console.log(`[TC-07] Filtered Facebook source options: ${filteredOptions.join(', ')}`);
+    const fbAddOption = page.locator('#source-downshift-menu [role="option"]').filter({ hasText: /Facebook\.com/i }).first();
+    if (await fbAddOption.isVisible().catch(() => false)) {
+      await fbAddOption.click();
+    } else {
+      await page.locator('#source-downshift-menu [role="option"]').filter({ hasText: /Facebook/i }).first().click();
+    }
+    const selectedSource = (await leadPage.sourceDropdown.textContent()) || '';
+    expect(selectedSource).toMatch(/Facebook/i);
+
+    await leadPage.saveLead();
+    const createToast = await leadPage.getSuccessToastText();
+    console.log(`[TC-07] Add Lead toast: "${createToast}"`);
+    expect(createToast.toLowerCase()).toMatch(/(saved|success|created)/);
+    await expect(leadPage.leadModal).toBeHidden({ timeout: 15000 });
+
+    // Verify still in /lead module and lead appears in Leads listing table
+    await expect(page).toHaveURL(/\/lead/);
+    await expect(page).not.toHaveURL(/\/sellerLead/i);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Lead No', { exact: true })).toBeVisible({ timeout: 20000 });
+    const leadRow = page.locator('tr').filter({
+      has: page.locator('td[data-title="Name"]').filter({ hasText: new RegExp(fullName, 'i') })
+    }).first();
+    await expect(leadRow).toBeVisible({ timeout: 15000 });
+    console.log('[TC-07] ✅ After Add with Facebook.com, lead stayed in Leads module (/lead).');
 
-    // VP-06: Find the row by contact name and verify Call Status is now "Interested"
-    console.log(`[TC-06] Verifying Call Status column shows "Interested" for "${fullName}"...`);
-    const statusCell = page.locator('tr')
-      .filter({ has: page.locator(`td[data-title="Name"][title="${fullName}"]`) })
-      .locator('td[data-title="Call Status"]');
+    // Step 3: Open Update Lead modal for the same lead and update it
+    await leadRow.locator('td[data-title="Call Status"]').click();
+    await expect(leadPage.updateLeadModal).toBeVisible({ timeout: 15000 });
 
-    await expect(statusCell).toBeVisible({ timeout: 10000 });
-    const statusText = await statusCell.textContent() || '';
-    console.log(`[TC-06] Call Status cell text: "${statusText.trim()}"`);
-    expect(statusText.trim().toLowerCase()).toContain('interested');
-    console.log('[TC-06] ✅ Call Status successfully updated to "Interested" and verified in table.');
+    // Verify Source in Update Lead modal (disabled in edit mode, should retain Facebook.com; if enabled, re-select Facebook.com)
+    const updateSourceToggle = leadPage.updateLeadModal.locator('[id*="source"][id*="toggle"]');
+    if (await updateSourceToggle.isEnabled().catch(() => false)) {
+      await updateSourceToggle.click();
+      const fbOption = page.locator('[id*="source"][id*="menu"] [role="option"]').filter({ hasText: 'Facebook.com' }).first();
+      await fbOption.waitFor({ state: 'visible', timeout: 5000 });
+      await fbOption.click();
+      console.log('[TC-07] Re-selected Facebook.com in Update Lead modal.');
+    } else {
+      const updateSourceText = (await updateSourceToggle.textContent().catch(() => '')) || '';
+      console.log(`[TC-07] Source dropdown is disabled in Update Lead modal with value: "${updateSourceText.trim()}"`);
+      expect(updateSourceText).toMatch(/Facebook\.com/i);
+    }
+
+    await leadPage.selectCallStatus('Invalid Contact No.');
+    await leadPage.saveUpdateLead();
+    await expect(leadPage.updateLeadModal).toBeHidden({ timeout: 15000 });
+
+    const updateToast = await leadPage.getSuccessToastText();
+    console.log(`[TC-07] Update Lead toast: "${updateToast}"`);
+    expect(updateToast.toLowerCase()).toMatch(/(updated|success|saved)/);
+
+    // Verify still in /lead module and lead remains in Leads listing table after reload
+    await expect(page).toHaveURL(/\/lead/);
+    await expect(page).not.toHaveURL(/\/sellerLead/i);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Lead No', { exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(leadRow).toBeVisible({ timeout: 15000 });
+    console.log('[TC-07] ✅ After Update, lead stayed in Leads module (/lead).');
+
+    // Step 4: Verify the lead did NOT go into Seller Leads (/sellerLead)
+    await page.goto('/sellerLead', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Lead No', { exact: true })).toBeVisible({ timeout: 20000 });
+    const inSellerLeads = await page.locator('tr').filter({
+      has: page.locator('td[data-title="Name"]').filter({ hasText: new RegExp(fullName, 'i') })
+    }).count();
+    expect(inSellerLeads).toBe(0);
+    console.log('[TC-07] ✅ Confirmed lead is NOT in Seller Leads (/sellerLead).');
   });
 });

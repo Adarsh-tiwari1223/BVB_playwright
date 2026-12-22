@@ -1,0 +1,113 @@
+name: Playwright Smoke Tests
+
+on:
+  push:
+    branches:
+      - main
+      - Suggestions
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: 'Test suite to run'
+        required: false
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - all
+          - tests/login.spec.ts
+          - tests/lead.spec.ts
+          - tests/interiorDeal.spec.ts
+          - tests/sellerChanges.spec.ts
+      project:
+        description: 'Browser project to run'
+        required: false
+        type: choice
+        default: chromium
+        options:
+          - chromium
+          - firefox
+          - webkit
+          - all
+
+jobs:
+  playwright-tests:
+    name: Run Playwright (${{ inputs.suite || 'smoke' }} - ${{ inputs.project || 'chromium' }})
+    timeout-minutes: 30
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Install Playwright browsers
+        run: |
+          PROJECT="${{ inputs.project || 'chromium' }}"
+          if [ "$PROJECT" = "all" ]; then
+            npx playwright install --with-deps
+          else
+            npx playwright install --with-deps "$PROJECT"
+          fi
+
+      - name: Create .env file from GitHub Secret
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV }}
+        run: |
+          if [ -n "$ENV_FILE_CONTENT" ]; then
+            printf '%s\n' "$ENV_FILE_CONTENT" > .env
+          fi
+
+      - name: Run Playwright tests
+        env:
+          CI: true
+        run: |
+          SUITE="${{ inputs.suite || 'smoke' }}"
+          PROJECT="${{ inputs.project || 'chromium' }}"
+
+          if [ "$SUITE" = "smoke" ]; then
+            TARGETS="tests/login.spec.ts tests/lead.spec.ts"
+          elif [ "$SUITE" = "all" ]; then
+            TARGETS=""
+          else
+            TARGETS="$SUITE"
+          fi
+
+          if [ "$PROJECT" = "all" ]; then
+            npx playwright test $TARGETS
+          else
+            npx playwright test $TARGETS --project="$PROJECT"
+          fi
+
+      - name: Upload Playwright HTML Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+
+      - name: Upload Test Results & Custom Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-artifacts
+          path: |
+            test-results/
+            reports/
+          retention-days: 14

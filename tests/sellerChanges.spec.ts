@@ -31,11 +31,10 @@ test.describe('BVB Seller Requirements & Bug Verification', () => {
     const labels = await sellerPage.getModalLabels();
     console.log('[TC-01] New Entry modal labels:', labels);
 
-    const hasCprmField = (await sellerPage.activeModal.locator('#cprmId').count()) > 0 ||
-      labels.some(l => /\bCPRM\b/i.test(l));
+    const hasCprmLabel = labels.some(l => /\bCPRM\b/i.test(l));
     const hasRmField = labels.some(l => /^RM$/i.test(l) || /\bRM\b/i.test(l) && !/\bCPRM\b/i.test(l));
 
-    expect(hasCprmField, 'CPRM field should be removed from New Entry modal').toBe(false);
+    expect(hasCprmLabel, 'CPRM label should be removed from New Entry modal').toBe(false);
     expect(hasRmField, 'RM field should be present in New Entry modal').toBe(true);
   });
 

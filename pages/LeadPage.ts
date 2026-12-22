@@ -358,22 +358,24 @@ export class LeadPage extends BasePage {
       const modalHtml = await newReqModal.innerHTML();
       logger.info(`[LeadPage] Modal innerHTML:\n${modalHtml}`);
 
-      // 1. Select Property Type — first "Select" dropdown in the modal
+      // 1. Select Property Type via Downshift toggle button
       logger.info(`[LeadPage] Selecting Property Type: "${propertyType}"...`);
-      const propertyTypeDropdown = newReqModal.locator('div').filter({ hasText: 'Select' }).first();
+      const propertyTypeDropdown = newReqModal.locator('#propertyType-downshift-toggle-button');
       await propertyTypeDropdown.waitFor({ state: 'visible', timeout: 5000 });
       await propertyTypeDropdown.click();
-      await this.page.waitForTimeout(500);
-      await this.page.getByText(propertyType, { exact: true }).first().click();
+      const propOption = this.page.locator('#propertyType-downshift-menu [role="option"]').filter({ hasText: propertyType }).first();
+      await propOption.waitFor({ state: 'visible', timeout: 5000 });
+      await propOption.click();
       logger.info(`[LeadPage] Property Type "${propertyType}" selected.`);
 
-      // 2. Select BHK Type — second "Select" dropdown in the modal
+      // 2. Select BHK Type via Downshift toggle button
       logger.info(`[LeadPage] Selecting BHK Type: "${bhkType}"...`);
-      const bhkTypeDropdown = newReqModal.locator('div').filter({ hasText: 'Select' }).nth(1);
+      const bhkTypeDropdown = newReqModal.locator('#BhkType-downshift-toggle-button');
       await bhkTypeDropdown.waitFor({ state: 'visible', timeout: 5000 });
       await bhkTypeDropdown.click();
-      await this.page.waitForTimeout(500);
-      await this.page.getByText(bhkType, { exact: true }).first().click();
+      const bhkOption = this.page.locator('#BhkType-downshift-menu [role="option"]').filter({ hasText: bhkType }).first();
+      await bhkOption.waitFor({ state: 'visible', timeout: 5000 });
+      await bhkOption.click();
       logger.info(`[LeadPage] BHK Type "${bhkType}" selected.`);
 
       // 3. Click "Save New Requirment" button (app has a typo: "Requirment")
@@ -405,6 +407,13 @@ export class LeadPage extends BasePage {
    * confirmed from DOM: Set Reminder is type="button", Save is type="submit".
    */
   async saveUpdateLead() {
+    // If New Requirement modal already auto-opened on top of Update Lead, don't block clicking underneath it
+    const newReqModal = this.page.locator('.ReactModal__Content').filter({ hasText: /New Requir(e)?ment/ });
+    if (await newReqModal.isVisible().catch(() => false)) {
+      logger.info('[LeadPage] New Requirement modal is already open on top of Update Lead; deferring Update Lead Save.');
+      return;
+    }
+
     // Scope to the Update Lead modal form's submit button directly
     const saveBtn = this.updateLeadModal.locator('button[type="submit"]');
     await saveBtn.waitFor({ state: 'visible', timeout: 10000 });

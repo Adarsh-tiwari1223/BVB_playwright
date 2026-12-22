@@ -29,8 +29,8 @@ export default defineConfig({
   ],
 
   use: {
-    /* Run tests in headed mode by default */
-    headless: false,
+    /* Run headless in CI, headed locally by default */
+    headless: !!process.env.CI,
 
     /* Base URL to use in actions like `await page.goto('/')`. */
     // If BASE_ADMIN_URL is https://adm.stg.bivocalbirds.com/login, origin will be https://adm.stg.bivocalbirds.com
